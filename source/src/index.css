@@ -185,10 +185,13 @@ h1 span { color: var(--pink); }
   color: #6d5638;
 }
 
-.status span { display: block; font-size: 13px; }
+.status span { display: block; margin-top: 2px; font-size: 13px; }
 
 .frame {
-  width: min(100%, 420px);
+  position: relative;
+  /* Shrinks on short phones so Replay, Share and Open another stay on screen. */
+  width: min(100%, 420px, max(220px, calc(100vh - 395px)));
+  width: min(100%, 420px, max(220px, calc(100svh - 395px)));
   aspect-ratio: 1;
   margin: 12px auto 0;
   border-radius: 28px;
@@ -228,6 +231,8 @@ h1 span { color: var(--pink); }
   margin-top: 16px;
 }
 
+.actions .wide { grid-column: 1 / -1; }
+
 .actions.stack { grid-template-columns: 1fr; margin-top: 18px; }
 
 .primary, .secondary, .ghost {
@@ -241,19 +246,78 @@ h1 span { color: var(--pink); }
 .primary { background: var(--blue); color: white; }
 .secondary { background: var(--gold); }
 .ghost { background: transparent; box-shadow: none; }
+.ghost.share { background: var(--card); box-shadow: var(--shadow); }
 
-.primary:active, .secondary:active {
+.primary:active, .secondary:active, .ghost.share:active {
   transform: translate(3px, 3px);
   box-shadow: 2px 2px 0 var(--ink);
 }
 
-.reveal-copy h1 {
-  font-size: clamp(36px, 10vw, 56px);
+/* Same height whether it holds "Opening…", nothing yet, or a two-line name with its tag,
+   so the video under it never jumps. */
+.title-slot {
+  height: clamp(112px, 30vw, 150px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.title-slot h1 { margin: 0 0 6px; }
+
+.chud-name {
+  font-size: clamp(32px, 9vw, 52px);
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 4px 8px;
   justify-content: center;
   align-items: center;
+}
+
+.skip-hit {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.skip-pill {
+  margin-bottom: 14px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(42, 33, 24, 0.72);
+  color: var(--cream);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  animation: fade-in 0.3s ease-out 1.2s both;
+}
+
+.frame.live.premium {
+  border-color: #8a5a00;
+  animation: shine 1.6s ease-in-out infinite;
+}
+
+.slot.owned.premium { border-color: #8a5a00; box-shadow: 3px 3px 0 var(--ink), 0 0 0 3px var(--gold); }
+
+.retry { margin-top: 20px; min-width: 180px; }
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--cream);
+  font-size: 14px;
+  z-index: 10;
 }
 
 .premium-badge, .mini-premium {
@@ -282,7 +346,7 @@ h1 span { color: var(--pink); }
 .tag.new { background: var(--green); color: white; transform: rotate(-2deg); }
 .tag.dupe { background: var(--card); }
 
-.hint { margin-top: 12px; color: #6d5638; }
+.hint { margin-top: 12px; color: #6d5638; text-align: center; }
 
 .collection { text-align: left; }
 
@@ -398,7 +462,8 @@ h1 span { color: var(--pink); }
 .primary:focus-visible,
 .secondary:focus-visible,
 .ghost:focus-visible,
-.slot:focus-visible {
+.slot:focus-visible,
+.skip-hit:focus-visible {
   outline: 3px solid var(--blue);
   outline-offset: 3px;
 }
@@ -406,6 +471,16 @@ h1 span { color: var(--pink); }
 @keyframes wobble {
   0%, 100% { transform: rotate(-3.5deg) translateY(0); }
   50% { transform: rotate(3.5deg) translateY(-8px); }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes shine {
+  0%, 100% { box-shadow: 6px 6px 0 var(--ink), 0 0 0 4px var(--gold), 0 0 16px 2px rgba(240, 180, 41, 0.45); }
+  50% { box-shadow: 6px 6px 0 var(--ink), 0 0 0 4px var(--gold), 0 0 34px 10px rgba(240, 180, 41, 0.85); }
 }
 
 @keyframes pulse {
@@ -424,5 +499,6 @@ h1 span { color: var(--pink); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .box-idle, .tap-pill { animation: none; }
+  .box-idle, .tap-pill, .skip-pill { animation: none; }
+  .frame.live.premium { animation: none; box-shadow: 6px 6px 0 var(--ink), 0 0 0 4px var(--gold), 0 0 24px 6px rgba(240, 180, 41, 0.6); }
 }

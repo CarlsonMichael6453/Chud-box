@@ -1,0 +1,64 @@
+name: Build site
+
+# GitHub Pages serves the repository root. This rebuilds it from source/ whenever
+# source/ changes, on any branch, and commits the result to that same branch.
+on:
+  push:
+    paths:
+      - "source/**"
+      - ".github/workflows/build-site.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: build-site-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: source/package-lock.json
+      - name: Install
+        working-directory: source
+        run: npm ci
+      - name: Lint
+        working-directory: source
+        run: npm run lint
+      - name: Typecheck and build
+        working-directory: source
+        run: npm run build
+      - name: Copy the build to the site root
+        run: |
+          rm -rf assets chud icons index.html manifest.webmanifest sw.js
+          cp -R source/dist/. .
+          touch .nojekyll
+      - name: Commit the built site
+        id: commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- . ':(exclude)source'
+          if git diff --cached --quiet; then
+            echo "The site already matches source/."
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git commit -m "Build the site from source/ (${GITHUB_SHA::7})"
+          git push
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+      - name: Ask GitHub Pages to publish the new build
+        # Pushes made by this workflow don't always start a Pages build on their own.
+        if: github.ref == 'refs/heads/main' && steps.commit.outputs.pushed == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/pages/builds"

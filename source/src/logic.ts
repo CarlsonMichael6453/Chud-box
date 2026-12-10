@@ -45,12 +45,27 @@ export function parseManifest(data: unknown): Chud[] {
   })
 }
 
+/** Share of boxes that hold a premium chud. Within a tier, every chud is equally likely. */
+export const PREMIUM_CHANCE = 0.15
+
+export function isPremium(chud: Chud): boolean {
+  return chud.tier === 'premium'
+}
+
 export function rollChud(chuds: Chud[], rng: () => number = Math.random): Chud {
   if (chuds.length === 0) {
     throw new Error('the box is empty')
   }
-  const index = Math.min(chuds.length - 1, Math.floor(rng() * chuds.length))
-  return chuds[index]!
+  const premium = chuds.filter(isPremium)
+  const base = chuds.filter((chud) => !isPremium(chud))
+  const pool = premium.length > 0 && (base.length === 0 || rng() < PREMIUM_CHANCE) ? premium : base
+  const index = Math.min(pool.length - 1, Math.floor(rng() * pool.length))
+  return pool[index]!
+}
+
+/** "1 in 7" style odds for the home screen. */
+export function premiumOdds(): string {
+  return `1 in ${Math.round(1 / PREMIUM_CHANCE)}`
 }
 
 export function applyPull(counts: Counts, id: string): { counts: Counts; count: number; isNew: boolean } {

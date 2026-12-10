@@ -1,6 +1,6 @@
 {
   "name": "Chud Box",
-  "description": "Base-level test pack: tap a mystery box, it opens, a random chud clip plays. Tiers are labeled but not gated yet.",
+  "description": "Tap a mystery box, it opens, a random chud clip plays. About 1 in 7 boxes holds a premium chud.",
   "box": {
     "sprites": {
       "closed_idle": "box/box_closed_idle.jpg",
@@ -18,7 +18,7 @@
       "tier": "base",
       "video": "base/web/blue_glasses.mp4",
       "video_web": "base/web/blue_glasses.mp4",
-      "thumbnail": "base/thumbs/blue_glasses.jpg",
+      "thumbnail": "base/thumbs/blue_glasses.webp",
       "duration": 5.042
     },
     {
@@ -27,7 +27,7 @@
       "tier": "base",
       "video": "base/web/green_unibrow_drool.mp4",
       "video_web": "base/web/green_unibrow_drool.mp4",
-      "thumbnail": "base/thumbs/green_unibrow_drool.jpg",
+      "thumbnail": "base/thumbs/green_unibrow_drool.webp",
       "duration": 5.042
     },
     {
@@ -36,7 +36,7 @@
       "tier": "base",
       "video": "base/web/pink_tongue_out.mp4",
       "video_web": "base/web/pink_tongue_out.mp4",
-      "thumbnail": "base/thumbs/pink_tongue_out.jpg",
+      "thumbnail": "base/thumbs/pink_tongue_out.webp",
       "duration": 5.042
     },
     {
@@ -45,7 +45,7 @@
       "tier": "base",
       "video": "base/web/tall_orange_confused.mp4",
       "video_web": "base/web/tall_orange_confused.mp4",
-      "thumbnail": "base/thumbs/tall_orange_confused.jpg",
+      "thumbnail": "base/thumbs/tall_orange_confused.webp",
       "duration": 5.042
     },
     {
@@ -54,7 +54,7 @@
       "tier": "base",
       "video": "base/web/purple_sleepy_propeller.mp4",
       "video_web": "base/web/purple_sleepy_propeller.mp4",
-      "thumbnail": "base/thumbs/purple_sleepy_propeller.jpg",
+      "thumbnail": "base/thumbs/purple_sleepy_propeller.webp",
       "duration": 5.042
     },
     {
@@ -63,7 +63,7 @@
       "tier": "base",
       "video": "base/web/gray_shocked_bandage.mp4",
       "video_web": "base/web/gray_shocked_bandage.mp4",
-      "thumbnail": "base/thumbs/gray_shocked_bandage.jpg",
+      "thumbnail": "base/thumbs/gray_shocked_bandage.webp",
       "duration": 5.042
     },
     {
@@ -72,7 +72,7 @@
       "tier": "base",
       "video": "base/web/teal_smug_mustache.mp4",
       "video_web": "base/web/teal_smug_mustache.mp4",
-      "thumbnail": "base/thumbs/teal_smug_mustache.jpg",
+      "thumbnail": "base/thumbs/teal_smug_mustache.webp",
       "duration": 5.042
     },
     {
@@ -81,7 +81,7 @@
       "tier": "base",
       "video": "base/web/peach_crying_laugh.mp4",
       "video_web": "base/web/peach_crying_laugh.mp4",
-      "thumbnail": "base/thumbs/peach_crying_laugh.jpg",
+      "thumbnail": "base/thumbs/peach_crying_laugh.webp",
       "duration": 5.042
     },
     {
@@ -90,7 +90,7 @@
       "tier": "base",
       "video": "base/web/tall_yellow_wink.mp4",
       "video_web": "base/web/tall_yellow_wink.mp4",
-      "thumbnail": "base/thumbs/tall_yellow_wink.jpg",
+      "thumbnail": "base/thumbs/tall_yellow_wink.webp",
       "duration": 5.042
     },
     {
@@ -99,7 +99,7 @@
       "tier": "base",
       "video": "base/web/mint_spiral_eye.mp4",
       "video_web": "base/web/mint_spiral_eye.mp4",
-      "thumbnail": "base/thumbs/mint_spiral_eye.jpg",
+      "thumbnail": "base/thumbs/mint_spiral_eye.webp",
       "duration": 5.042
     },
     {
@@ -108,7 +108,7 @@
       "tier": "base",
       "video": "base/web/lavender_toothy.mp4",
       "video_web": "base/web/lavender_toothy.mp4",
-      "thumbnail": "base/thumbs/lavender_toothy.jpg",
+      "thumbnail": "base/thumbs/lavender_toothy.webp",
       "duration": 5.042
     },
     {
@@ -117,7 +117,7 @@
       "tier": "base",
       "video": "base/web/coral_hanging_tongue.mp4",
       "video_web": "base/web/coral_hanging_tongue.mp4",
-      "thumbnail": "base/thumbs/coral_hanging_tongue.jpg",
+      "thumbnail": "base/thumbs/coral_hanging_tongue.webp",
       "duration": 5.042
     },
     {
@@ -126,7 +126,7 @@
       "tier": "premium",
       "video": "premium/web/existential_crisis.mp4",
       "video_web": "premium/web/existential_crisis.mp4",
-      "thumbnail": "premium/thumbs/existential_crisis.jpg",
+      "thumbnail": "premium/thumbs/existential_crisis.webp",
       "duration": 10.042
     },
     {
@@ -135,7 +135,7 @@
       "tier": "premium",
       "video": "premium/web/fourth_wall.mp4",
       "video_web": "premium/web/fourth_wall.mp4",
-      "thumbnail": "premium/thumbs/fourth_wall.jpg",
+      "thumbnail": "premium/thumbs/fourth_wall.webp",
       "duration": 10.042
     },
     {
@@ -144,7 +144,7 @@
       "tier": "premium",
       "video": "premium/web/slap.mp4",
       "video_web": "premium/web/slap.mp4",
-      "thumbnail": "premium/thumbs/slap.jpg",
+      "thumbnail": "premium/thumbs/slap.webp",
       "duration": 10.042
     },
     {
@@ -153,7 +153,7 @@
       "tier": "premium",
       "video": "premium/web/big_cute_blue.mp4",
       "video_web": "premium/web/big_cute_blue.mp4",
-      "thumbnail": "premium/thumbs/big_cute_blue.jpg",
+      "thumbnail": "premium/thumbs/big_cute_blue.webp",
       "duration": 10.042
     },
     {
@@ -162,7 +162,7 @@
       "tier": "premium",
       "video": "premium/web/phone_breakout.mp4",
       "video_web": "premium/web/phone_breakout.mp4",
-      "thumbnail": "premium/thumbs/phone_breakout.jpg",
+      "thumbnail": "premium/thumbs/phone_breakout.webp",
       "duration": 10.042
     }
   ]
