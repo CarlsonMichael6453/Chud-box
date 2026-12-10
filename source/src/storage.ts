@@ -21,5 +21,10 @@ export function loadSave(): SaveData {
 }
 
 export function writeSave(save: SaveData) {
-  localStorage.setItem(KEY, JSON.stringify(save))
+  try {
+    localStorage.setItem(KEY, JSON.stringify(save))
+  } catch {
+    // Storage can be blocked (private modes, "Block all cookies") or full.
+    // The box keeps working for this visit; the collection just won't be remembered.
+  }
 }

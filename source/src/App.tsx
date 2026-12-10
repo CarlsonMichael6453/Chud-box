@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { applyPull, assetUrl, ownedCount, parseManifest, publicUrl, rollChud } from './logic'
+import { applyPull, assetUrl, isPremium, ownedCount, parseManifest, premiumOdds, publicUrl, rollChud } from './logic'
 import { loadSave, writeSave } from './storage'
 import type { Chud, Counts } from './types'
 
@@ -14,12 +14,19 @@ const BOX = {
 
 type Phase =
   | { kind: 'boot' }
-  | { kind: 'error'; message: string }
+  | { kind: 'error' }
   | { kind: 'home' }
   | { kind: 'opening'; fallback: boolean }
   | { kind: 'reveal'; chud: Chud; count: number; isNew: boolean; settled: boolean }
   | { kind: 'collection' }
   | { kind: 'watch'; chud: Chud; settled: boolean }
+
+/** A clip is on screen and still running (or should be). */
+function clipRunning(phase: Phase): boolean {
+  if (phase.kind === 'opening') return !phase.fallback
+  if (phase.kind === 'reveal' || phase.kind === 'watch') return !phase.settled
+  return false
+}
 
 export default function App() {
   const [phase, setPhase] = useState<Phase>({ kind: 'boot' })
@@ -27,6 +34,8 @@ export default function App() {
   const [counts, setCounts] = useState<Counts>({})
   const [muted, setMuted] = useState(false)
   const [shakeFrame, setShakeFrame] = useState<'shake' | 'burst'>('shake')
+  const [loadAttempt, setLoadAttempt] = useState(0)
+  const [toast, setToast] = useState<string | null>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
   const phaseRef = useRef(phase)
   const chudsRef = useRef(chuds)
@@ -35,6 +44,8 @@ export default function App() {
   const playToken = useRef(0)
   const openingSettled = useRef(false)
   const wantedSrc = useRef('')
+  const shareFile = useRef<{ id: string; file: File } | null>(null)
+  const toastTimer = useRef(0)
 
   phaseRef.current = phase
   chudsRef.current = chuds
@@ -47,9 +58,11 @@ export default function App() {
     setMuted(saved.muted)
     countsRef.current = saved.counts
     mutedRef.current = saved.muted
+  }, [])
 
+  useEffect(() => {
     let cancel = false
-    fetch(publicUrl('chud/manifest.json'))
+    fetch(publicUrl('chud/manifest.json'), loadAttempt > 0 ? { cache: 'reload' } : undefined)
       .then((response) => {
         if (!response.ok) throw new Error(`manifest responded ${response.status}`)
         return response.json()
@@ -63,13 +76,13 @@ export default function App() {
       })
       .catch((error: unknown) => {
         if (cancel) return
-        const message = error instanceof Error ? error.message : 'could not read the chud pack'
-        setPhase({ kind: 'error', message })
+        console.warn('Chud Box could not load chud/manifest.json:', error)
+        setPhase({ kind: 'error' })
       })
     return () => {
       cancel = true
     }
-  }, [])
+  }, [loadAttempt])
 
   useEffect(() => {
     if (phase.kind !== 'opening' || !phase.fallback) return
@@ -79,6 +92,42 @@ export default function App() {
     return () => {
       window.clearTimeout(burst)
       window.clearTimeout(done)
+    }
+  }, [phase])
+
+  // Phones pause video when you switch apps or lock the screen. Pick the clip back up
+  // when the page is visible again, and if the phone won't allow that, move on.
+  useEffect(() => {
+    function onVisible() {
+      if (document.visibilityState !== 'visible') return
+      const video = videoRef.current
+      if (!video || !clipRunning(phaseRef.current) || !video.paused || video.ended) return
+      const attempt = video.play()
+      if (attempt) attempt.catch(() => skipClip())
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [])
+
+  // Get the clip ready to share while people look at the result, so the share
+  // sheet can open straight from the tap (iPhone needs that).
+  useEffect(() => {
+    if ((phase.kind !== 'reveal' && phase.kind !== 'watch') || !phase.settled) return
+    if (typeof navigator.canShare !== 'function') return
+    const chud = phase.chud
+    if (shareFile.current?.id === chud.id) return
+    let cancel = false
+    fetch(assetUrl(chud.videoWeb))
+      .then((response) => (response.ok ? response.blob() : null))
+      .then((blob) => {
+        if (cancel || !blob) return
+        shareFile.current = { id: chud.id, file: new File([blob], `${chud.id}.mp4`, { type: 'video/mp4' }) }
+      })
+      .catch(() => {
+        // Sharing falls back to a link.
+      })
+    return () => {
+      cancel = true
     }
   }, [phase])
 
@@ -93,26 +142,54 @@ export default function App() {
   function toggleSound() {
     persist(countsRef.current, !mutedRef.current)
     const video = videoRef.current
-    if (video) video.muted = !mutedRef.current
+    if (video) video.muted = mutedRef.current
   }
 
-  function playClip(src: string) {
+  function settle() {
+    const current = phaseRef.current
+    if ((current.kind === 'reveal' || current.kind === 'watch') && !current.settled) {
+      setPhase({ ...current, settled: true })
+    }
+  }
+
+  function playClip(src: string, poster: string) {
     const video = videoRef.current
     if (!video) return
     playToken.current += 1
     const token = playToken.current
     wantedSrc.current = new URL(src, window.location.href).href
     video.muted = mutedRef.current
+    // The still shows while the clip loads, and stays if the clip can't play (offline, blocked).
+    video.poster = poster
     video.src = src
     video.load()
     const attempt = video.play()
     if (attempt) {
       attempt.catch(() => {
         if (token !== playToken.current) return
-        if (phaseRef.current.kind === 'opening') {
+        const current = phaseRef.current
+        if (current.kind === 'opening') {
           setPhase({ kind: 'opening', fallback: true })
+          return
         }
+        // The phone wouldn't start the clip on its own (Low Power Mode, autoplay rules).
+        // Show the name and buttons; Replay is a tap, so it can play.
+        settle()
       })
+    }
+  }
+
+  /** Tap on a running clip: skip the box, or jump to the name and buttons. */
+  function skipClip() {
+    const current = phaseRef.current
+    if (current.kind === 'opening' && !current.fallback) {
+      videoRef.current?.pause()
+      finishOpening()
+      return
+    }
+    if ((current.kind === 'reveal' || current.kind === 'watch') && !current.settled) {
+      videoRef.current?.pause()
+      settle()
     }
   }
 
@@ -132,7 +209,7 @@ export default function App() {
         settled: false,
       })
     })
-    playClip(assetUrl(chud.videoWeb))
+    playClip(assetUrl(chud.videoWeb), assetUrl(chud.thumbnail))
   }
 
   function onVideoEnded() {
@@ -141,12 +218,7 @@ export default function App() {
       finishOpening()
       return
     }
-    if (current.kind === 'reveal') {
-      setPhase({ ...current, settled: true })
-    }
-    if (current.kind === 'watch') {
-      setPhase({ ...current, settled: true })
-    }
+    settle()
   }
 
   function onVideoError() {
@@ -159,8 +231,7 @@ export default function App() {
       setPhase({ kind: 'opening', fallback: true })
       return
     }
-    if (current.kind === 'reveal') setPhase({ ...current, settled: true })
-    if (current.kind === 'watch') setPhase({ ...current, settled: true })
+    settle()
   }
 
   function openBox() {
@@ -168,21 +239,61 @@ export default function App() {
     flushSync(() => {
       setPhase({ kind: 'opening', fallback: false })
     })
-    playClip(BOX.opening)
+    playClip(BOX.opening, BOX.idle)
   }
 
   function replay(chud: Chud) {
     const current = phaseRef.current
-    if (current.kind === 'reveal') setPhase({ ...current, settled: false })
-    if (current.kind === 'watch') setPhase({ ...current, settled: false })
-    playClip(assetUrl(chud.videoWeb))
+    if (current.kind === 'reveal' || current.kind === 'watch') {
+      flushSync(() => {
+        setPhase({ ...current, settled: false })
+      })
+    }
+    playClip(assetUrl(chud.videoWeb), assetUrl(chud.thumbnail))
   }
 
   function watch(chud: Chud) {
     flushSync(() => {
       setPhase({ kind: 'watch', chud, settled: false })
     })
-    playClip(assetUrl(chud.videoWeb))
+    playClip(assetUrl(chud.videoWeb), assetUrl(chud.thumbnail))
+  }
+
+  function retryLoad() {
+    setPhase({ kind: 'boot' })
+    setLoadAttempt((attempt) => attempt + 1)
+  }
+
+  function showToast(message: string) {
+    setToast(message)
+    window.clearTimeout(toastTimer.current)
+    toastTimer.current = window.setTimeout(() => setToast(null), 2200)
+  }
+
+  function share(chud: Chud) {
+    const link = new URL(publicUrl(''), window.location.href).href
+    const text = `I got ${chud.name} out of the Chud Box!`
+    const file = shareFile.current?.id === chud.id ? shareFile.current.file : null
+    const quietly = (error: unknown) => {
+      if (error instanceof DOMException && error.name === 'AbortError') return
+      showToast("Couldn't open sharing here")
+    }
+    if (file && navigator.canShare?.({ files: [file] })) {
+      navigator.share({ files: [file], title: chud.name, text: `${text} ${link}` }).catch(quietly)
+      return
+    }
+    if (typeof navigator.share === 'function') {
+      navigator.share({ title: 'Chud Box', text, url: link }).catch(quietly)
+      return
+    }
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(`${text} ${link}`).then(
+        () => showToast('Link copied'),
+        () => showToast("Couldn't copy the link"),
+      )
+      return
+    }
+    showToast("Sharing isn't available in this browser")
   }
 
   function resetCollection() {
@@ -192,10 +303,27 @@ export default function App() {
   }
 
   const found = ownedCount(chuds, counts)
+  const premiumCount = chuds.filter(isPremium).length
   const showVideo =
     (phase.kind === 'opening' && !phase.fallback) ||
     phase.kind === 'reveal' ||
     phase.kind === 'watch'
+  const shownChud = phase.kind === 'reveal' || phase.kind === 'watch' ? phase.chud : null
+  const premiumShow = shownChud !== null && isPremium(shownChud)
+  const running = clipRunning(phase)
+
+  let kicker = ''
+  if (phase.kind === 'opening') kicker = "hands off, it's happening"
+  if (phase.kind === 'reveal') {
+    kicker = phase.settled
+      ? premiumShow
+        ? 'premium pull!'
+        : 'say hello'
+      : premiumShow
+        ? 'ooh, something shiny'
+        : 'fresh out of the box'
+  }
+  if (phase.kind === 'watch') kicker = 'from the pile'
 
   return (
     <div className="phone">
@@ -230,10 +358,12 @@ export default function App() {
 
         {phase.kind === 'error' && (
           <section className="panel">
-            <p className="kicker">the box is empty</p>
-            <h1>No chuds loaded.</h1>
-            <p>{phase.message}</p>
-            <p>Drop the asset pack at <code>public/chud</code> so <code>manifest.json</code> is served from <code>{publicUrl('chud/manifest.json')}</code>.</p>
+            <p className="kicker">the box is stuck</p>
+            <h1>No chuds yet.</h1>
+            <p>The chuds couldn't load. Check your connection and give it another shake.</p>
+            <button className="primary retry" type="button" onClick={retryLoad}>
+              Try again
+            </button>
           </section>
         )}
 
@@ -251,39 +381,35 @@ export default function App() {
             </button>
             <p className="status">
               {found} / {chuds.length} found
-              <span> · all {chuds.length} are in the pool</span>
+              {premiumCount > 0 && <span>Premium chuds turn up about {premiumOdds()} boxes.</span>}
             </p>
           </section>
         )}
 
-        {phase.kind === 'opening' && (
+        {showVideo || (phase.kind === 'opening' && phase.fallback) ? (
           <section className="play-screen">
-            <p className="kicker">hands off, it's happening</p>
-            <h1>Opening…</h1>
-            {phase.fallback && (
+            <p className="kicker">{kicker}</p>
+            <div className="title-slot">
+              {phase.kind === 'opening' && <h1>Opening…</h1>}
+              {phase.kind === 'reveal' && phase.settled && (
+                <RevealCopy chud={phase.chud} count={phase.count} isNew={phase.isNew} />
+              )}
+              {phase.kind === 'watch' && (
+                <h1 className="chud-name">
+                  {phase.chud.name}
+                  {isPremium(phase.chud) && <em className="premium-badge">premium</em>}
+                </h1>
+              )}
+            </div>
+            {phase.kind === 'opening' && phase.fallback && (
               <div className="frame">
                 <img src={shakeFrame === 'shake' ? BOX.shake : BOX.burst} alt="" />
               </div>
             )}
           </section>
-        )}
+        ) : null}
 
-        {(phase.kind === 'reveal' || phase.kind === 'watch') && (
-          <section className="play-screen">
-            <p className="kicker">{phase.kind === 'watch' ? 'from the pile' : phase.settled ? 'say hello' : 'fresh out of the box'}</p>
-            {phase.settled && phase.kind === 'reveal' && (
-              <RevealCopy chud={phase.chud} count={phase.count} isNew={phase.isNew} />
-            )}
-            {phase.settled && phase.kind === 'watch' && (
-              <h1>
-                {phase.chud.name}
-                {phase.chud.tier === 'premium' && <em className="premium-badge">premium</em>}
-              </h1>
-            )}
-          </section>
-        )}
-
-        <div className={showVideo ? 'frame live' : 'frame parked'} aria-hidden={!showVideo}>
+        <div className={`frame ${showVideo ? 'live' : 'parked'}${showVideo && premiumShow ? ' premium' : ''}`} aria-hidden={!showVideo}>
           <video
             ref={videoRef}
             playsInline
@@ -292,6 +418,11 @@ export default function App() {
             onEnded={onVideoEnded}
             onError={onVideoError}
           />
+          {showVideo && running && (
+            <button className="skip-hit" type="button" onClick={skipClip} aria-label="Skip">
+              <span className="skip-pill">tap to skip</span>
+            </button>
+          )}
         </div>
 
         {phase.kind === 'reveal' && phase.settled && (
@@ -299,7 +430,10 @@ export default function App() {
             <button className="primary" type="button" onClick={() => replay(phase.chud)}>
               Replay
             </button>
-            <button className="secondary" type="button" onClick={openBox}>
+            <button className="ghost share" type="button" onClick={() => share(phase.chud)}>
+              Share
+            </button>
+            <button className="secondary wide" type="button" onClick={openBox}>
               Open another
             </button>
           </div>
@@ -310,7 +444,10 @@ export default function App() {
             <button className="primary" type="button" onClick={() => replay(phase.chud)}>
               Replay
             </button>
-            <button className="secondary" type="button" onClick={() => setPhase({ kind: 'collection' })}>
+            <button className="ghost share" type="button" onClick={() => share(phase.chud)}>
+              Share
+            </button>
+            <button className="secondary wide" type="button" onClick={() => setPhase({ kind: 'collection' })}>
               Back to collection
             </button>
           </div>
@@ -330,6 +467,12 @@ export default function App() {
           />
         )}
       </main>
+
+      {toast && (
+        <p className="toast" role="status">
+          {toast}
+        </p>
+      )}
     </div>
   )
 }
@@ -337,9 +480,9 @@ export default function App() {
 function RevealCopy({ chud, count, isNew }: { chud: Chud; count: number; isNew: boolean }) {
   return (
     <div className="reveal-copy">
-      <h1>
+      <h1 className="chud-name">
         {chud.name}
-        {chud.tier === 'premium' && <em className="premium-badge">premium</em>}
+        {isPremium(chud) && <em className="premium-badge">premium</em>}
       </h1>
       {isNew ? <p className="tag new">NEW!</p> : <p className="tag dupe">×{count}</p>}
     </div>
@@ -381,15 +524,15 @@ function Collection({
             <li key={chud.id}>
               <button
                 type="button"
-                className={owned ? 'slot owned' : 'slot locked'}
+                className={`slot ${owned ? 'owned' : 'locked'}${owned && isPremium(chud) ? ' premium' : ''}`}
                 onClick={() => owned && onWatch(chud)}
                 disabled={!owned}
                 aria-label={owned ? `Replay ${chud.name}` : `${chud.name} is still locked`}
               >
                 <span className="thumb">
-                  {owned ? <img src={assetUrl(chud.thumbnail)} alt="" /> : <span className="mystery">?</span>}
+                  {owned ? <img src={assetUrl(chud.thumbnail)} alt="" loading="lazy" /> : <span className="mystery">?</span>}
                   {owned && count > 1 && <span className="dup-pip">×{count}</span>}
-                  {owned && chud.tier === 'premium' && <span className="mini-premium">premium</span>}
+                  {owned && isPremium(chud) && <span className="mini-premium">premium</span>}
                 </span>
                 <span className="slot-name">{owned ? chud.name : '???'}</span>
               </button>
