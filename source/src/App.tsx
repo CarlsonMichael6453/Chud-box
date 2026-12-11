@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { applyPull, assetUrl, isPremium, ownedCount, parseManifest, premiumOdds, publicUrl, rollChud } from './logic'
-import { loadSave, writeSave } from './storage'
+import { SAVE_KEY, loadSave, writeSave } from './storage'
 import type { Chud, Counts } from './types'
 
 const BOX = {
@@ -12,12 +12,15 @@ const BOX = {
   opening: publicUrl('chud/box/web/box_opening.mp4'),
 }
 
+/** A tap often lands twice. For this long after a clip starts, a tap on it doesn't skip it. */
+const SKIP_GUARD_MS = 700
+
 type Phase =
   | { kind: 'boot' }
   | { kind: 'error' }
   | { kind: 'home' }
   | { kind: 'opening'; fallback: boolean }
-  | { kind: 'reveal'; chud: Chud; count: number; isNew: boolean; settled: boolean }
+  | { kind: 'reveal'; chud: Chud; count: number; isNew: boolean; settled: boolean; replayed: boolean }
   | { kind: 'collection' }
   | { kind: 'watch'; chud: Chud; settled: boolean }
 
@@ -46,6 +49,8 @@ export default function App() {
   const wantedSrc = useRef('')
   const shareFile = useRef<{ id: string; file: File } | null>(null)
   const toastTimer = useRef(0)
+  const clipStartedAt = useRef(0)
+  const collectionScroll = useRef(0)
 
   phaseRef.current = phase
   chudsRef.current = chuds
@@ -59,6 +64,31 @@ export default function App() {
     countsRef.current = saved.counts
     mutedRef.current = saved.muted
   }, [])
+
+  // The box open in two tabs: take the other tab's pulls (or its reset) instead of
+  // overwriting them with this tab's older list on the next pull.
+  useEffect(() => {
+    function onStorage(event: StorageEvent) {
+      if (event.key !== null && event.key !== SAVE_KEY) return
+      const saved = loadSave()
+      countsRef.current = saved.counts
+      setCounts(saved.counts)
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
+
+  // Every screen starts at the top, except the collection after watching a chud from it,
+  // which goes back to the row you were on.
+  const screenKind = phase.kind
+  useLayoutEffect(() => {
+    if (screenKind === 'collection') {
+      window.scrollTo(0, collectionScroll.current)
+      return
+    }
+    if (screenKind !== 'watch') collectionScroll.current = 0
+    window.scrollTo(0, 0)
+  }, [screenKind])
 
   useEffect(() => {
     let cancel = false
@@ -157,6 +187,7 @@ export default function App() {
     if (!video) return
     playToken.current += 1
     const token = playToken.current
+    clipStartedAt.current = performance.now()
     wantedSrc.current = new URL(src, window.location.href).href
     video.muted = mutedRef.current
     // The still shows while the clip loads, and stays if the clip can't play (offline, blocked).
@@ -193,6 +224,12 @@ export default function App() {
     }
   }
 
+  /** The tap itself. A second tap right after the one that started the clip doesn't count. */
+  function onSkipTap() {
+    if (performance.now() - clipStartedAt.current < SKIP_GUARD_MS) return
+    skipClip()
+  }
+
   function finishOpening() {
     if (openingSettled.current) return
     openingSettled.current = true
@@ -207,6 +244,7 @@ export default function App() {
         count: result.count,
         isNew: result.isNew,
         settled: false,
+        replayed: false,
       })
     })
     playClip(assetUrl(chud.videoWeb), assetUrl(chud.thumbnail))
@@ -244,7 +282,12 @@ export default function App() {
 
   function replay(chud: Chud) {
     const current = phaseRef.current
-    if (current.kind === 'reveal' || current.kind === 'watch') {
+    if (current.kind === 'reveal') {
+      // The name is out of the bag by now, so it stays up while the clip runs again.
+      flushSync(() => {
+        setPhase({ ...current, settled: false, replayed: true })
+      })
+    } else if (current.kind === 'watch') {
       flushSync(() => {
         setPhase({ ...current, settled: false })
       })
@@ -253,6 +296,7 @@ export default function App() {
   }
 
   function watch(chud: Chud) {
+    collectionScroll.current = window.scrollY
     flushSync(() => {
       setPhase({ kind: 'watch', chud, settled: false })
     })
@@ -311,11 +355,13 @@ export default function App() {
   const shownChud = phase.kind === 'reveal' || phase.kind === 'watch' ? phase.chud : null
   const premiumShow = shownChud !== null && isPremium(shownChud)
   const running = clipRunning(phase)
+  const named = phase.kind === 'reveal' && (phase.settled || phase.replayed)
+  const inCollection = phase.kind === 'collection'
 
   let kicker = ''
   if (phase.kind === 'opening') kicker = "hands off, it's happening"
   if (phase.kind === 'reveal') {
-    kicker = phase.settled
+    kicker = named
       ? premiumShow
         ? 'premium pull!'
         : 'say hello'
@@ -337,13 +383,13 @@ export default function App() {
           type="button"
           onClick={() => {
             videoRef.current?.pause()
-            setPhase({ kind: 'collection' })
+            setPhase(inCollection ? { kind: 'home' } : { kind: 'collection' })
           }}
-          aria-label="Open collection"
+          aria-label={inCollection ? 'Back to the box' : 'Open collection'}
           disabled={phase.kind === 'boot' || phase.kind === 'error'}
         >
-          <AlbumIcon />
-          <span className="count-pip">{found}</span>
+          {inCollection ? <CloseIcon /> : <AlbumIcon />}
+          {!inCollection && <span className="count-pip">{found}</span>}
         </button>
       </header>
 
@@ -391,7 +437,7 @@ export default function App() {
             <p className="kicker">{kicker}</p>
             <div className="title-slot">
               {phase.kind === 'opening' && <h1>Opening…</h1>}
-              {phase.kind === 'reveal' && phase.settled && (
+              {phase.kind === 'reveal' && named && (
                 <RevealCopy chud={phase.chud} count={phase.count} isNew={phase.isNew} />
               )}
               {phase.kind === 'watch' && (
@@ -419,7 +465,7 @@ export default function App() {
             onError={onVideoError}
           />
           {showVideo && running && (
-            <button className="skip-hit" type="button" onClick={skipClip} aria-label="Skip">
+            <button className="skip-hit" type="button" onClick={onSkipTap} aria-label="Skip">
               <span className="skip-pill">tap to skip</span>
             </button>
           )}
@@ -527,7 +573,7 @@ function Collection({
                 className={`slot ${owned ? 'owned' : 'locked'}${owned && isPremium(chud) ? ' premium' : ''}`}
                 onClick={() => owned && onWatch(chud)}
                 disabled={!owned}
-                aria-label={owned ? `Replay ${chud.name}` : `${chud.name} is still locked`}
+                aria-label={owned ? `Replay ${chud.name}` : 'Locked chud'}
               >
                 <span className="thumb">
                   {owned ? <img src={assetUrl(chud.thumbnail)} alt="" loading="lazy" /> : <span className="mystery">?</span>}
@@ -566,6 +612,14 @@ function SpeakerOff() {
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M4 9h4l5-4v14l-5-4H4z" />
       <path d="M16 10l5 5M21 10l-5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function CloseIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
     </svg>
   )
 }
