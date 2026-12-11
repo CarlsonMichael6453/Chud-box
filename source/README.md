@@ -40,4 +40,5 @@ including `index.html`. Keep `.nojekyll` at that root.
 
 Clip volumes were evened out so the loudest moment of each clip is about the same level.
 Mint Spiral-Eye and Teal Smug Mustache have no sound in their clips, and Blue Glasses only
-has a tiny click, so those three need new audio.
+has a tiny click, so those three need new audio. Beige Mildly Inconvenienced and Patch Notes
+were much quieter than the rest and have been raised to the same level.
