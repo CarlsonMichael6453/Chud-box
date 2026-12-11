@@ -18,7 +18,7 @@
   --shadow: 6px 6px 0 var(--ink);
 }
 
-* { box-sizing: border-box; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
 body {
   margin: 0;
@@ -31,7 +31,7 @@ body {
 
 button, input { font: inherit; color: inherit; }
 
-button { cursor: pointer; }
+button { cursor: pointer; touch-action: manipulation; }
 
 button:disabled { cursor: default; }
 
@@ -46,6 +46,9 @@ code {
   width: min(100%, 480px);
   min-height: 100dvh;
   margin: 0 auto;
+  user-select: none;
+  -webkit-user-select: none;
+  overscroll-behavior: none;
   background: var(--cream);
   padding:
     calc(14px + env(safe-area-inset-top))
