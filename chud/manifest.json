@@ -121,6 +121,24 @@
       "duration": 5.042
     },
     {
+      "id": "beige_mildly_inconvenienced",
+      "name": "Beige Mildly Inconvenienced",
+      "tier": "base",
+      "video": "base/web/beige_mildly_inconvenienced.mp4",
+      "video_web": "base/web/beige_mildly_inconvenienced.mp4",
+      "thumbnail": "base/thumbs/beige_mildly_inconvenienced.webp",
+      "duration": 5.083
+    },
+    {
+      "id": "chartreuse_overcaffeinated",
+      "name": "Chartreuse Overcaffeinated",
+      "tier": "base",
+      "video": "base/web/chartreuse_overcaffeinated.mp4",
+      "video_web": "base/web/chartreuse_overcaffeinated.mp4",
+      "thumbnail": "base/thumbs/chartreuse_overcaffeinated.webp",
+      "duration": 5.083
+    },
+    {
       "id": "existential_crisis",
       "name": "Existential Crisis",
       "tier": "premium",
@@ -164,6 +182,24 @@
       "video_web": "premium/web/phone_breakout.mp4",
       "thumbnail": "premium/thumbs/phone_breakout.webp",
       "duration": 10.042
+    },
+    {
+      "id": "performance_review",
+      "name": "Performance Review",
+      "tier": "premium",
+      "video": "premium/web/performance_review.mp4",
+      "video_web": "premium/web/performance_review.mp4",
+      "thumbnail": "premium/thumbs/performance_review.webp",
+      "duration": 10.083
+    },
+    {
+      "id": "patch_notes",
+      "name": "Patch Notes",
+      "tier": "premium",
+      "video": "premium/web/patch_notes.mp4",
+      "video_web": "premium/web/patch_notes.mp4",
+      "thumbnail": "premium/thumbs/patch_notes.webp",
+      "duration": 10.083
     }
   ]
 }
