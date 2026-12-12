@@ -139,6 +139,24 @@
       "duration": 5.083
     },
     {
+      "id": "gold_tooth_grin",
+      "name": "Gold Tooth Grin",
+      "tier": "base",
+      "video": "base/web/gold_tooth_grin.mp4",
+      "video_web": "base/web/gold_tooth_grin.mp4",
+      "thumbnail": "base/thumbs/gold_tooth_grin.webp",
+      "duration": 5.083
+    },
+    {
+      "id": "indigo_dramatic_sigh",
+      "name": "Indigo Dramatic Sigh",
+      "tier": "base",
+      "video": "base/web/indigo_dramatic_sigh.mp4",
+      "video_web": "base/web/indigo_dramatic_sigh.mp4",
+      "thumbnail": "base/thumbs/indigo_dramatic_sigh.webp",
+      "duration": 5.083
+    },
+    {
       "id": "existential_crisis",
       "name": "Existential Crisis",
       "tier": "premium",
@@ -199,6 +217,24 @@
       "video": "premium/web/patch_notes.mp4",
       "video_web": "premium/web/patch_notes.mp4",
       "thumbnail": "premium/thumbs/patch_notes.webp",
+      "duration": 10.083
+    },
+    {
+      "id": "loading_screen",
+      "name": "Loading Screen",
+      "tier": "premium",
+      "video": "premium/web/loading_screen.mp4",
+      "video_web": "premium/web/loading_screen.mp4",
+      "thumbnail": "premium/thumbs/loading_screen.webp",
+      "duration": 10.083
+    },
+    {
+      "id": "plot_twist",
+      "name": "Plot Twist",
+      "tier": "premium",
+      "video": "premium/web/plot_twist.mp4",
+      "video_web": "premium/web/plot_twist.mp4",
+      "thumbnail": "premium/thumbs/plot_twist.webp",
       "duration": 10.083
     }
   ]
