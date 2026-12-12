@@ -13,7 +13,7 @@ import {
   publicUrl,
   rollChud,
 } from './logic'
-import { buzz, playSound } from './sound'
+import { buzz, playSound, stopSounds } from './sound'
 import type { SoundName } from './sound'
 import { SAVE_KEY, loadSave, writeSave } from './storage'
 import type { Chud, Counts } from './types'
@@ -61,6 +61,30 @@ type Phase =
   | { kind: 'collection' }
   | { kind: 'watch'; chud: Chud; settled: boolean }
 
+type PileFilter = 'all' | 'missing' | 'rare'
+
+/** A JPEG of the still, so the share sheet can open on the tap. WebP is not accepted everywhere. */
+async function prepareStill(chud: Chud): Promise<File | null> {
+  try {
+    const response = await fetch(assetUrl(chud.thumbnail))
+    if (!response.ok) return null
+    const blob = await response.blob()
+    const bitmap = await createImageBitmap(blob)
+    const canvas = document.createElement('canvas')
+    canvas.width = bitmap.width
+    canvas.height = bitmap.height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return null
+    ctx.drawImage(bitmap, 0, 0)
+    bitmap.close()
+    const jpeg = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.86))
+    if (!jpeg) return null
+    return new File([jpeg], `${chud.id}.jpg`, { type: 'image/jpeg' })
+  } catch {
+    return null
+  }
+}
+
 /** A clip is on screen and still running (or should be). */
 function clipRunning(phase: Phase): boolean {
   if (phase.kind === 'opening') return !phase.fallback
@@ -73,6 +97,7 @@ export default function App() {
   const [chuds, setChuds] = useState<Chud[]>([])
   const [counts, setCounts] = useState<Counts>({})
   const [muted, setMuted] = useState(false)
+  const [streak, setStreak] = useState(0)
   const [shakeFrame, setShakeFrame] = useState<'shake' | 'burst'>('shake')
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [toast, setToast] = useState<string | null>(null)
@@ -93,6 +118,7 @@ export default function App() {
   const openingSettled = useRef(false)
   const wantedSrc = useRef('')
   const shareFile = useRef<{ id: string; file: File } | null>(null)
+  const stillFile = useRef<{ id: string; file: File } | null>(null)
   const toastTimer = useRef(0)
   const clipStartedAt = useRef(0)
   const collectionScroll = useRef(0)
@@ -110,6 +136,7 @@ export default function App() {
     const saved = loadSave()
     setCounts(saved.counts)
     setMuted(saved.muted)
+    setStreak(saved.streak)
     countsRef.current = saved.counts
     mutedRef.current = saved.muted
     streakRef.current = saved.streak
@@ -126,6 +153,7 @@ export default function App() {
       mutedRef.current = saved.muted
       setCounts(saved.counts)
       setMuted(saved.muted)
+      setStreak(saved.streak)
       // The other tab's mute has to win too, or the next pull here writes the old one back.
       if (openerRef.current) openerRef.current.muted = saved.muted
       if (clipRef.current) clipRef.current.muted = saved.muted
@@ -207,27 +235,36 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [])
 
-  // Get the clip ready to share while people look at the result, so the share
-  // sheet can open straight from the tap (iPhone needs that).
+  // The still is small, so it is ready before the clip finishes and Share can open
+  // the sheet on the tap. The video keeps loading in the background for Share the clip.
+  const shareChudId = phase.kind === 'reveal' || phase.kind === 'watch' ? phase.chud.id : ''
   useEffect(() => {
-    if ((phase.kind !== 'reveal' && phase.kind !== 'watch') || !phase.settled) return
-    if (typeof navigator.canShare !== 'function') return
-    const chud = phase.chud
-    if (shareFile.current?.id === chud.id) return
+    if (!shareChudId) return
+    const current = phaseRef.current
+    if (current.kind !== 'reveal' && current.kind !== 'watch') return
+    const chud = current.chud
     let cancel = false
-    fetch(assetUrl(chud.videoWeb))
-      .then((response) => (response.ok ? response.blob() : null))
-      .then((blob) => {
-        if (cancel || !blob) return
-        shareFile.current = { id: chud.id, file: new File([blob], `${chud.id}.mp4`, { type: 'video/mp4' }) }
+    if (stillFile.current?.id !== chud.id) {
+      prepareStill(chud).then((file) => {
+        if (cancel || !file) return
+        stillFile.current = { id: chud.id, file }
       })
-      .catch(() => {
-        // Sharing falls back to a link.
-      })
+    }
+    if (shareFile.current?.id !== chud.id && typeof navigator.canShare === 'function') {
+      fetch(assetUrl(chud.videoWeb))
+        .then((response) => (response.ok ? response.blob() : null))
+        .then((blob) => {
+          if (cancel || !blob) return
+          shareFile.current = { id: chud.id, file: new File([blob], `${chud.id}.mp4`, { type: 'video/mp4' }) }
+        })
+        .catch(() => {
+          // Share the clip falls back to a link.
+        })
+    }
     return () => {
       cancel = true
     }
-  }, [phase])
+  }, [shareChudId])
 
   // The finish card closes on Escape, like any pop-up.
   useEffect(() => {
@@ -245,6 +282,7 @@ export default function App() {
     streakRef.current = nextRepeats
     setCounts(nextCounts)
     setMuted(nextMuted)
+    setStreak(nextRepeats)
     writeSave({ counts: nextCounts, muted: nextMuted, streak: nextRepeats })
   }
 
@@ -265,6 +303,7 @@ export default function App() {
   }
 
   function toggleSound() {
+    if (!mutedRef.current) stopSounds()
     persist(countsRef.current, !mutedRef.current)
     setSoundBlocked(false)
     const audible = !mutedRef.current
@@ -444,6 +483,8 @@ export default function App() {
     const result = applyPull(counts, chud.id)
     const completes = result.isNew && ownedCount(pool, result.counts) === pool.length
     persist(result.counts, mutedRef.current, nextStreak(streakRef.current, result.isNew))
+    // The rare tease belongs under the box, not over the chud's own voice.
+    stopSounds()
     openerRef.current?.pause()
     flushSync(() => {
       setPhase({
@@ -492,6 +533,7 @@ export default function App() {
     const chud = rollChud(pool, Math.random, countsRef.current, streakRef.current)
     pendingPull.current = { chud, owed, counts: countsRef.current }
     feedback('tap', 12)
+    if (isPremium(chud)) feedback('shine')
     flushSync(() => {
       setPhase({ kind: 'opening', fallback: false })
     })
@@ -552,6 +594,7 @@ export default function App() {
       primeGen.current += 1
       openerRef.current?.pause()
       clipRef.current?.pause()
+      stopSounds()
       setPhase(next)
       return
     }
@@ -575,20 +618,20 @@ export default function App() {
     toastTimer.current = window.setTimeout(() => setToast(null), 2200)
   }
 
-  function share(chud: Chud) {
+  function shareText(chud: Chud) {
     const link = new URL(publicUrl(''), window.location.href).href
-    const text = `I got ${chud.name} out of the Chud Box!`
-    const file = shareFile.current?.id === chud.id ? shareFile.current.file : null
-    const quietly = (error: unknown) => {
-      if (error instanceof DOMException && error.name === 'AbortError') return
-      showToast("Couldn't open sharing here")
-    }
-    if (file && navigator.canShare?.({ files: [file] })) {
-      navigator.share({ files: [file], title: chud.name, text: `${text} ${link}` }).catch(quietly)
-      return
-    }
+    return { link, text: `I got ${chud.name} out of the Chud Box!` }
+  }
+
+  function shareQuietly(error: unknown) {
+    if (error instanceof DOMException && error.name === 'AbortError') return
+    showToast("Couldn't open sharing here")
+  }
+
+  function shareLink(chud: Chud) {
+    const { link, text } = shareText(chud)
     if (typeof navigator.share === 'function') {
-      navigator.share({ title: 'Chud Box', text, url: link }).catch(quietly)
+      navigator.share({ title: 'Chud Box', text, url: link }).catch(shareQuietly)
       return
     }
     if (navigator.clipboard) {
@@ -599,6 +642,32 @@ export default function App() {
       return
     }
     showToast("Sharing isn't available in this browser")
+  }
+
+  /** The picture and the link, already in memory, so the sheet opens on this tap. */
+  function shareStill(chud: Chud) {
+    const { link, text } = shareText(chud)
+    const still = stillFile.current?.id === chud.id ? stillFile.current.file : null
+    if (still && navigator.canShare?.({ files: [still] })) {
+      navigator.share({ files: [still], title: chud.name, text: `${text} ${link}` }).catch(shareQuietly)
+      return
+    }
+    shareLink(chud)
+  }
+
+  /** The video, if it has finished downloading. Otherwise say so and leave the tap unused. */
+  function shareClip(chud: Chud) {
+    const { link, text } = shareText(chud)
+    const file = shareFile.current?.id === chud.id ? shareFile.current.file : null
+    if (file && navigator.canShare?.({ files: [file] })) {
+      navigator.share({ files: [file], title: chud.name, text: `${text} ${link}` }).catch(shareQuietly)
+      return
+    }
+    if (file) {
+      shareLink(chud)
+      return
+    }
+    showToast('The clip is still loading')
   }
 
   function resetCollection() {
@@ -619,6 +688,14 @@ export default function App() {
   const named = phase.kind === 'reveal' && (phase.settled || phase.replayed)
   const inCollection = phase.kind === 'collection'
   const complete = chuds.length > 0 && found === chuds.length
+  const pityLine =
+    complete || streak < 2
+      ? ''
+      : streak >= REPEAT_LIMIT
+        ? 'The next one is new. The box promised.'
+        : streak >= 3
+          ? 'The box owes you one soon.'
+          : 'The box is paying attention.'
 
   let kicker = ''
   if (phase.kind === 'opening') kicker = "hands off, it's happening"
@@ -700,6 +777,8 @@ export default function App() {
               {found} / {chuds.length} found
               {complete ? (
                 <span>You found every chud. The box salutes you.</span>
+              ) : pityLine ? (
+                <span className="pity">{pityLine}</span>
               ) : (
                 premiumCount > 0 && <span>Rare chuds turn up about {premiumOdds()} boxes.</span>
               )}
@@ -766,11 +845,14 @@ export default function App() {
             <button className="primary" type="button" onClick={() => replay(phase.chud)}>
               Replay
             </button>
-            <button className="ghost share" type="button" onClick={() => share(phase.chud)}>
+            <button className="ghost share" type="button" onClick={() => shareStill(phase.chud)}>
               Share
             </button>
             <button className="secondary wide" type="button" onClick={openBox} data-own-sound="">
               Open another
+            </button>
+            <button className="clip-share wide" type="button" onClick={() => shareClip(phase.chud)}>
+              Share the clip
             </button>
           </div>
         )}
@@ -780,11 +862,14 @@ export default function App() {
             <button className="primary" type="button" onClick={() => replay(phase.chud)}>
               Replay
             </button>
-            <button className="ghost share" type="button" onClick={() => share(phase.chud)}>
+            <button className="ghost share" type="button" onClick={() => shareStill(phase.chud)}>
               Share
             </button>
             <button className="secondary wide" type="button" onClick={() => setPhase({ kind: 'collection' })}>
               Back to collection
+            </button>
+            <button className="clip-share wide" type="button" onClick={() => shareClip(phase.chud)}>
+              Share the clip
             </button>
           </div>
         )}
@@ -876,6 +961,12 @@ function Collection({
 }) {
   const found = ownedCount(chuds, counts)
   const complete = chuds.length > 0 && found === chuds.length
+  const [filter, setFilter] = useState<PileFilter>('all')
+  const shown = chuds.filter((chud) => {
+    if (filter === 'missing') return (counts[chud.id] ?? 0) === 0
+    if (filter === 'rare') return isPremium(chud)
+    return true
+  })
   return (
     <section className="collection">
       <div className="collection-head">
@@ -900,8 +991,22 @@ function Collection({
           </p>
         )
       )}
+      <div className="filters" role="group" aria-label="Filter the pile">
+        {(
+          [
+            ['all', 'All'],
+            ['missing', 'Missing'],
+            ['rare', 'Rare'],
+          ] as const
+        ).map(([id, label]) => (
+          <button key={id} type="button" className={filter === id ? 'on' : ''} aria-pressed={filter === id} onClick={() => setFilter(id)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {shown.length === 0 && filter === 'missing' && <p className="lede">No gaps left. That's the whole pile.</p>}
       <ul className="grid">
-        {chuds.map((chud) => {
+        {shown.map((chud) => {
           const count = counts[chud.id] ?? 0
           const owned = count > 0
           return (

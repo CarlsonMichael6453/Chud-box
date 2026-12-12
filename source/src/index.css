@@ -25,6 +25,7 @@
   --play-chrome: 278px;
   --home-chrome: 310px;
   --page-frame: 0px;
+  --frame-min: 180px;
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -232,6 +233,7 @@ h1 span { color: var(--pink); }
 }
 
 .status span { display: block; margin-top: 2px; font-size: 13px; }
+.status .pity { color: #8a5a00; }
 
 .frame {
   position: relative;
@@ -242,7 +244,7 @@ h1 span { color: var(--pink); }
     100%,
     420px,
     max(
-      180px,
+      var(--frame-min),
       calc(
         100svh - var(--play-chrome) - var(--title-slot) - var(--page-frame) - env(safe-area-inset-top, 0px) -
           env(safe-area-inset-bottom, 0px)
@@ -305,6 +307,18 @@ h1 span { color: var(--pink); }
 }
 
 .actions .wide { grid-column: 1 / -1; }
+
+.clip-share {
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 2px 8px 0;
+  color: #6d5638;
+  font-size: 15px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 
 .actions.stack { grid-template-columns: 1fr; margin-top: 18px; }
 
@@ -477,6 +491,29 @@ h1 span { color: var(--pink); }
 
 .collection .lede { margin: 8px 0 14px; }
 
+.filters {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.filters button {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  border-radius: 999px;
+  border: 3px solid var(--ink);
+  background: transparent;
+  box-shadow: none;
+  padding: 6px 8px;
+  font-size: 14px;
+}
+
+.filters button.on {
+  background: var(--ink);
+  color: var(--cream);
+}
+
 /* Same width as the grid above them. */
 .collection .actions { width: 100%; }
 
@@ -619,7 +656,9 @@ h1 span { color: var(--pink); }
 .ghost:focus-visible,
 .slot:focus-visible,
 .skip-hit:focus-visible,
-.sound-unlock:focus-visible {
+.sound-unlock:focus-visible,
+.filters button:focus-visible,
+.clip-share:focus-visible {
   outline: 3px solid var(--blue);
   outline-offset: 3px;
 }
@@ -672,12 +711,15 @@ h1 span { color: var(--pink); }
 @media (max-height: 700px) {
   :root {
     --title-slot: 112px;
-    --play-chrome: 254px;
+    /* Room for the "Share the clip" link under the three buttons. */
+    --play-chrome: 308px;
+    --frame-min: 148px;
     --home-chrome: 290px;
   }
   .kicker { margin-top: 8px; }
   .phone { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
-  .actions { margin-top: 12px; }
+  .actions { margin-top: 8px; gap: 8px; }
+  .clip-share { min-height: 40px; padding-top: 0; }
   .chud-name { font-size: clamp(28px, 8vw, 34px); }
 }
 
