@@ -33,12 +33,17 @@ including `index.html`. Keep `.nojekyll` at that root.
 - The box keeps a promise: after 4 repeats in a row, the next box holds a chud the player
   doesn't have yet (`REPEAT_LIMIT` in `src/logic.ts`). That brings a full set of 25 down from
   about 171 boxes on average to about 62. Change the one number to make the game longer or
-  shorter.
+  shorter. From the second repeat in a row, the home screen says the box is paying attention.
+- The collection can show everything, only the missing slots, or only the rare ones.
+- Share sends the chud's picture and the link right away. "Share the clip" sends the video
+  once it has downloaded.
 - Finding the last chud pops up a finish card with confetti and a fanfare. From then on the
   box on the home screen glows gold and the collection says "complete".
 - Tap a running clip to skip it. If the phone pauses a clip (switching apps, locking the
-  screen), it resumes when you come back. If a clip can't play, the chud's still shows with
-  its name and buttons.
+  screen), it resumes when you come back. A phone will only play sound on a video that was
+  started by a tap, so the chud clip is primed during the tap on the box. If it still won't
+  start with sound, the picture plays and a "tap for sound" button unmutes it. If a clip
+  can't play at all, the chud's still shows with its name and buttons.
 - Clips use the chud's still as their poster. Stills are 512px WebP files.
 - The service worker caches the app, fonts, chud list, box images, and every still on the
   first visit, so the box opens offline (clips stay online-only).
@@ -56,14 +61,15 @@ including `index.html`. Keep `.nojekyll` at that root.
 ## Sound
 
 The app makes its own small sounds in the browser (`src/sound.ts`): a pop on the box, a tick
-on buttons, and a short tune when a chud's name comes up, with a longer one for a rare chud
-and a fanfare for the full set. Android phones also buzz. The sound button turns all of it
-off along with the clips.
+on buttons, a quiet rising tone under the box video when the roll is rare, and a short tune
+when a chud's name comes up, with a longer one for a rare chud and a fanfare for the full
+set. Android phones also buzz. The sound button turns all of it off along with the clips.
 
 
-Clip volumes were evened out so the loudest moment of each clip is about the same level.
-Beige Mildly Inconvenienced and Patch Notes were much quieter than the rest and have been
-raised to the same level.
+Clip volumes were evened out so the loudest moment of each clip is about the same level
+(around −2 to −5 dB). Beige Mildly Inconvenienced and Patch Notes were raised earlier.
+Indigo Dramatic Sigh, Loading Screen, Blue Glasses, and Mint Spiral-Eye were quieter than
+that and have been raised to the same peak range. The picture in those clips is unchanged.
 
 Mint Spiral-Eye, Teal Smug Mustache and Blue Glasses came without sound. Their sound was
 made in code and timed to what each one does on screen (a laugh for every bob, a dizzy

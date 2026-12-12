@@ -3,7 +3,7 @@
  * tune when a chud's name comes up. They are made in the browser, so there is nothing to download.
  * The chuds' voices are in their clips, not here.
  */
-export type SoundName = 'tick' | 'tap' | 'repeat' | 'fresh' | 'rare' | 'complete'
+export type SoundName = 'tick' | 'tap' | 'shine' | 'repeat' | 'fresh' | 'rare' | 'complete'
 
 type Tone = {
   /** Seconds after the sound starts. */
@@ -29,6 +29,12 @@ const SOUNDS: Record<SoundName, Tone[]> = {
   tap: [
     { at: 0, freq: 240, to: 720, dur: 0.1, wave: 'sine', gain: 0.32 },
     { at: 0.02, freq: 480, to: 1440, dur: 0.07, gain: 0.08 },
+  ],
+  // Quiet on purpose. It plays under the box-opening video when the roll is rare.
+  shine: [
+    { at: 0, freq: 659.25, to: 1318.51, dur: 1.15, wave: 'sine', gain: 0.05 },
+    { at: 0.06, freq: 987.77, to: 1760, dur: 1.05, wave: 'sine', gain: 0.028 },
+    { at: 0.5, freq: 1567.98, dur: 0.6, wave: 'triangle', gain: 0.032 },
   ],
   repeat: [
     { at: 0, freq: 440, dur: 0.09, gain: 0.16 },
@@ -63,6 +69,19 @@ const SOUNDS: Record<SoundName, Tone[]> = {
 }
 
 let context: AudioContext | null = null
+const playing = new Set<OscillatorNode>()
+
+/** Stops the app's own tones. Used when a rare tease should not talk over the chud, or when sound is turned off. */
+export function stopSounds() {
+  for (const osc of playing) {
+    try {
+      osc.stop()
+    } catch {
+      // Already finished.
+    }
+  }
+  playing.clear()
+}
 
 function audio(): AudioContext | null {
   if (context) return context
@@ -103,6 +122,8 @@ export function playSound(name: SoundName) {
     level.gain.exponentialRampToValueAtTime(0.0001, until)
     osc.connect(level)
     level.connect(ctx.destination)
+    playing.add(osc)
+    osc.onended = () => playing.delete(osc)
     osc.start(from)
     osc.stop(until + 0.03)
   }
