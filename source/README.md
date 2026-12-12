@@ -31,8 +31,8 @@ including `index.html`. Keep `.nojekyll` at that root.
   tier, every chud is equally likely. The files and the code call the rare tier `premium`;
   players only ever see the word "rare".
 - The box keeps a promise: after 4 repeats in a row, the next box holds a chud the player
-  doesn't have yet (`REPEAT_LIMIT` in `src/logic.ts`). That brings a full set of 21 down from
-  about 122 boxes on average to about 51. Change the one number to make the game longer or
+  doesn't have yet (`REPEAT_LIMIT` in `src/logic.ts`). That brings a full set of 25 down from
+  about 171 boxes on average to about 62. Change the one number to make the game longer or
   shorter.
 - Finding the last chud pops up a finish card with confetti and a fanfare. From then on the
   box on the home screen glows gold and the collection says "complete".
