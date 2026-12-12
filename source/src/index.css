@@ -266,6 +266,22 @@ h1 span { color: var(--pink); }
   background: var(--cream);
 }
 
+/* The chud clip sits under the box video during the open, so the tap can unlock its sound
+   without showing it early. Opacity stays just above zero: phones pause a fully hidden video. */
+.frame video.behind {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  opacity: 0.02;
+  pointer-events: none;
+}
+
+.frame video.shown {
+  position: relative;
+  z-index: 1;
+  opacity: 1;
+}
+
 .frame.parked {
   position: absolute;
   left: -240px;
@@ -334,12 +350,30 @@ h1 span { color: var(--pink); }
 .skip-hit {
   position: absolute;
   inset: 0;
+  z-index: 2;
   border: 0;
   padding: 0;
   background: transparent;
   display: flex;
   align-items: flex-end;
   justify-content: center;
+}
+
+.sound-unlock {
+  position: absolute;
+  z-index: 3;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  padding: 8px 14px;
+  background: var(--ink);
+  color: var(--cream);
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .skip-pill {
@@ -584,7 +618,8 @@ h1 span { color: var(--pink); }
 .secondary:focus-visible,
 .ghost:focus-visible,
 .slot:focus-visible,
-.skip-hit:focus-visible {
+.skip-hit:focus-visible,
+.sound-unlock:focus-visible {
   outline: 3px solid var(--blue);
   outline-offset: 3px;
 }

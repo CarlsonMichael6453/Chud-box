@@ -50,9 +50,9 @@ export const PREMIUM_CHANCE = 0.15
 
 /**
  * The box's promise: after this many repeats in a row, the next box holds a chud the player
- * doesn't have yet. Without it, a full set takes about 122 boxes on average and the last few
- * chuds can take dozens each. With 4 it takes about 51, and never more than 5 boxes pass
- * without a new chud. Raise the number for a longer game, lower it for a shorter one.
+ * doesn't have yet. Without it, a full set of 25 takes about 172 boxes on average and the
+ * last few chuds can take dozens each. With 4 it takes about 62, and never more than 5 boxes
+ * pass without a new chud. Raise the number for a longer game, lower it for a shorter one.
  */
 export const REPEAT_LIMIT = 4
 

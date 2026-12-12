@@ -37,8 +37,10 @@ including `index.html`. Keep `.nojekyll` at that root.
 - Finding the last chud pops up a finish card with confetti and a fanfare. From then on the
   box on the home screen glows gold and the collection says "complete".
 - Tap a running clip to skip it. If the phone pauses a clip (switching apps, locking the
-  screen), it resumes when you come back. If a clip can't play, the chud's still shows with
-  its name and buttons.
+  screen), it resumes when you come back. A phone will only play sound on a video that was
+  started by a tap, so the chud clip is primed during the tap on the box. If it still won't
+  start with sound, the picture plays and a "tap for sound" button unmutes it. If a clip
+  can't play at all, the chud's still shows with its name and buttons.
 - Clips use the chud's still as their poster. Stills are 512px WebP files.
 - The service worker caches the app, fonts, chud list, box images, and every still on the
   first visit, so the box opens offline (clips stay online-only).
