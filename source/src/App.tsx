@@ -32,6 +32,17 @@ const SKIP_GUARD_MS = 700
 
 /** The paper bits that fall when the last chud is found. Fixed, so they look the same every time. */
 const CONFETTI_COLORS = ['#ff4f86', '#2f6bff', '#f0b429', '#1f9d57']
+/** Fixed sparks for a rare handoff. Same places every time, so the burst doesn't wander. */
+const SPARKS: CSSProperties[] = [
+  { left: '8%', top: '10%' },
+  { left: '86%', top: '8%' },
+  { left: '6%', top: '78%' },
+  { left: '88%', top: '74%' },
+  { left: '48%', top: '4%' },
+  { left: '22%', top: '90%' },
+  { left: '74%', top: '88%' },
+].map((spot, index) => ({ ...spot, animationDelay: `${index * 35}ms` }))
+
 const CONFETTI: CSSProperties[] = Array.from({ length: 28 }, (_, index) => ({
   left: `${(index * 37 + 11) % 100}%`,
   background: CONFETTI_COLORS[index % CONFETTI_COLORS.length],
@@ -104,6 +115,10 @@ export default function App() {
   const [party, setParty] = useState(false)
   /** The phone blocked sound on the clip that's playing. The picture still runs. */
   const [soundBlocked, setSoundBlocked] = useState(false)
+  /** The box image squashes on the tap, then fades as the opening video shows through. */
+  const [popping, setPopping] = useState(false)
+  /** The short handoff from the box video to the chud. */
+  const [landing, setLanding] = useState(false)
   // Two clips, because a phone only allows sound on a video that play() was called on
   // during a tap. The box video uses the tap. The chud video is started (silently) in that
   // same tap, then actually shown when the box finishes.
@@ -126,6 +141,8 @@ export default function App() {
   const primeGen = useRef(0)
   /** Rolled on the tap, so the chud clip can be unlocked before the box video ends. */
   const pendingPull = useRef<{ chud: Chud; owed: boolean; counts: Counts } | null>(null)
+  const popTimer = useRef(0)
+  const landTimer = useRef(0)
 
   phaseRef.current = phase
   chudsRef.current = chuds
@@ -486,6 +503,9 @@ export default function App() {
     // The rare tease belongs under the box, not over the chud's own voice.
     stopSounds()
     openerRef.current?.pause()
+    setLanding(true)
+    window.clearTimeout(landTimer.current)
+    landTimer.current = window.setTimeout(() => setLanding(false), 640)
     flushSync(() => {
       setPhase({
         kind: 'reveal',
@@ -534,6 +554,9 @@ export default function App() {
     pendingPull.current = { chud, owed, counts: countsRef.current }
     feedback('tap', 12)
     if (isPremium(chud)) feedback('shine')
+    setPopping(true)
+    window.clearTimeout(popTimer.current)
+    popTimer.current = window.setTimeout(() => setPopping(false), 360)
     flushSync(() => {
       setPhase({ kind: 'opening', fallback: false })
     })
@@ -595,6 +618,7 @@ export default function App() {
       openerRef.current?.pause()
       clipRef.current?.pause()
       stopSounds()
+      setPopping(false)
       setPhase(next)
       return
     }
@@ -795,7 +819,7 @@ export default function App() {
                 <RevealCopy chud={phase.chud} count={phase.count} isNew={phase.isNew} />
               )}
               {phase.kind === 'watch' && (
-                <h1 className="chud-name">
+                <h1 className={`chud-name${phase.settled ? ' arrive' : ''}`}>
                   {phase.chud.name}
                   {isPremium(phase.chud) && <em className="premium-badge">rare</em>}
                 </h1>
@@ -809,7 +833,7 @@ export default function App() {
           </section>
         ) : null}
 
-        <div className={`frame ${showVideo ? 'live' : 'parked'}${showVideo && premiumShow ? ' premium' : ''}`} aria-hidden={!showVideo}>
+        <div className={`frame ${showVideo ? 'live' : 'parked'}${showVideo && premiumShow ? ' premium' : ''}${landing && showVideo ? ' landing' : ''}`} aria-hidden={!showVideo}>
           <video
             ref={clipRef}
             className={phase.kind === 'reveal' || phase.kind === 'watch' ? 'shown' : 'behind'}
@@ -828,6 +852,16 @@ export default function App() {
             onEnded={onVideoEnded}
             onError={onVideoError}
           />
+          {showVideo && premiumShow && <span className="gild-sheen" aria-hidden="true" />}
+          {landing && showVideo && <span className={`land-flash${premiumShow ? ' gold' : ''}`} aria-hidden="true" />}
+          {landing && showVideo && premiumShow && (
+            <span className="sparks" aria-hidden="true">
+              {SPARKS.map((spark, index) => (
+                <i key={index} style={spark} />
+              ))}
+            </span>
+          )}
+          {popping && phase.kind === 'opening' && !phase.fallback && <img className="open-pop" src={BOX.idle} alt="" />}
           {showVideo && running && soundBlocked && (
             <button className="sound-unlock" type="button" onClick={unlockSound} data-own-sound="">
               Tap for sound
@@ -841,7 +875,7 @@ export default function App() {
         </div>
 
         {phase.kind === 'reveal' && phase.settled && (
-          <div className="actions">
+          <div className="actions arrive">
             <button className="primary" type="button" onClick={() => replay(phase.chud)}>
               Replay
             </button>
@@ -858,7 +892,7 @@ export default function App() {
         )}
 
         {phase.kind === 'watch' && phase.settled && (
-          <div className="actions">
+          <div className="actions arrive">
             <button className="primary" type="button" onClick={() => replay(phase.chud)}>
               Replay
             </button>
@@ -936,7 +970,7 @@ export default function App() {
 
 function RevealCopy({ chud, count, isNew }: { chud: Chud; count: number; isNew: boolean }) {
   return (
-    <div className="reveal-copy">
+    <div className="reveal-copy arrive">
       <h1 className="chud-name">
         {chud.name}
         {isPremium(chud) && <em className="premium-badge">rare</em>}
@@ -1022,6 +1056,7 @@ function Collection({
                   {owned ? <img src={assetUrl(chud.thumbnail)} alt="" loading="lazy" /> : <span className="mystery">?</span>}
                   {owned && count > 1 && <span className="dup-pip">×{count}</span>}
                   {owned && isPremium(chud) && <span className="mini-premium">rare</span>}
+                  {owned && isPremium(chud) && <span className="gild-sheen" aria-hidden="true" />}
                 </span>
                 <span className="slot-name">{owned ? chud.name : '???'}</span>
               </button>
