@@ -5,7 +5,7 @@ export const SAVE_KEY = 'chud-box-v1'
 export function loadSave(): SaveData {
   try {
     const raw = localStorage.getItem(SAVE_KEY)
-    if (!raw) return { counts: {}, muted: false }
+    if (!raw) return { counts: {}, muted: false, streak: 0 }
     const data = JSON.parse(raw) as Partial<SaveData>
     const counts: Counts = {}
     if (data.counts && typeof data.counts === 'object') {
@@ -14,9 +14,15 @@ export function loadSave(): SaveData {
         if (id && Number.isFinite(count) && count > 0) counts[id] = Math.floor(count)
       }
     }
-    return { counts, muted: Boolean(data.muted) }
+    const streak = Number(data.streak)
+    return {
+      counts,
+      muted: Boolean(data.muted),
+      // Saves from before the repeat limit have no streak. They start at zero.
+      streak: Number.isFinite(streak) && streak > 0 ? Math.floor(streak) : 0,
+    }
   } catch {
-    return { counts: {}, muted: false }
+    return { counts: {}, muted: false, streak: 0 }
   }
 }
 

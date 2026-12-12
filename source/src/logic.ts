@@ -45,22 +45,54 @@ export function parseManifest(data: unknown): Chud[] {
   })
 }
 
-/** Share of boxes that hold a premium chud. Within a tier, every chud is equally likely. */
+/** Share of boxes that hold a rare chud. Within a tier, every chud is equally likely. */
 export const PREMIUM_CHANCE = 0.15
 
+/**
+ * The box's promise: after this many repeats in a row, the next box holds a chud the player
+ * doesn't have yet. Without it, a full set takes about 122 boxes on average and the last few
+ * chuds can take dozens each. With 4 it takes about 51, and never more than 5 boxes pass
+ * without a new chud. Raise the number for a longer game, lower it for a shorter one.
+ */
+export const REPEAT_LIMIT = 4
+
+/** The files call the rare tier "premium". Players see the word "rare". */
 export function isPremium(chud: Chud): boolean {
   return chud.tier === 'premium'
 }
 
-export function rollChud(chuds: Chud[], rng: () => number = Math.random): Chud {
+/**
+ * Picks the chud for the next box. `counts` and `repeatStreak` are what make the promise above
+ * work: once the streak reaches the limit, the pick comes from the chuds still missing, with
+ * the usual odds between common and rare.
+ */
+export function rollChud(
+  chuds: Chud[],
+  rng: () => number = Math.random,
+  counts: Counts = {},
+  repeatStreak = 0,
+): Chud {
   if (chuds.length === 0) {
     throw new Error('the box is empty')
   }
+  if (repeatStreak >= REPEAT_LIMIT) {
+    const missing = chuds.filter((chud) => (counts[chud.id] ?? 0) === 0)
+    if (missing.length > 0) return pick(missing, rng)
+  }
+  return pick(chuds, rng)
+}
+
+function pick(chuds: Chud[], rng: () => number): Chud {
   const premium = chuds.filter(isPremium)
   const base = chuds.filter((chud) => !isPremium(chud))
   const pool = premium.length > 0 && (base.length === 0 || rng() < PREMIUM_CHANCE) ? premium : base
   const index = Math.min(pool.length - 1, Math.floor(rng() * pool.length))
   return pool[index]!
+}
+
+/** The repeat streak after a pull: a new chud clears it, a repeat adds one. */
+export function nextStreak(streak: number, isNew: boolean): number {
+  return isNew ? 0 : Math.min(REPEAT_LIMIT, streak + 1)
 }
 
 /** "1 in 7" style odds for the home screen. */

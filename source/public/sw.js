@@ -1,4 +1,4 @@
-const CACHE = "chud-box-shell-v4";
+const CACHE = "chud-box-shell-v5";
 const BASE = "/Chud-box/";
 const SHELL = [
   BASE,
@@ -6,7 +6,7 @@ const SHELL = [
   `${BASE}manifest.webmanifest`,
   `${BASE}icons/icon-192.png`,
   `${BASE}icons/icon-512.png`,
-  `${BASE}chud/box/box_closed_idle.jpg`,
+  `${BASE}chud/box/box_closed_idle.webp`,
   `${BASE}chud/box/box_shaking.jpg`,
   `${BASE}chud/box/box_open_burst.jpg`,
 ];

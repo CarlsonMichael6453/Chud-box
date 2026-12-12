@@ -27,8 +27,15 @@ including `index.html`. Keep `.nojekyll` at that root.
 
 ## How the box works
 
-- About 1 in 7 boxes holds a premium chud (`PREMIUM_CHANCE` in `src/logic.ts`). Within a
-  tier, every chud is equally likely.
+- About 1 in 7 boxes holds a rare chud (`PREMIUM_CHANCE` in `src/logic.ts`). Within a
+  tier, every chud is equally likely. The files and the code call the rare tier `premium`;
+  players only ever see the word "rare".
+- The box keeps a promise: after 4 repeats in a row, the next box holds a chud the player
+  doesn't have yet (`REPEAT_LIMIT` in `src/logic.ts`). That brings a full set of 21 down from
+  about 122 boxes on average to about 51. Change the one number to make the game longer or
+  shorter.
+- Finding the last chud pops up a finish card with confetti and a fanfare. From then on the
+  box on the home screen glows gold and the collection says "complete".
 - Tap a running clip to skip it. If the phone pauses a clip (switching apps, locking the
   screen), it resumes when you come back. If a clip can't play, the chud's still shows with
   its name and buttons.
@@ -36,9 +43,30 @@ including `index.html`. Keep `.nojekyll` at that root.
 - The service worker caches the app, fonts, chud list, box images, and every still on the
   first visit, so the box opens offline (clips stay online-only).
 
+## Sharing and icons
+
+- `index.html` holds the link-preview tags (title, text and `public/og-image.jpg`). They use
+  the full GitHub Pages address, so update them if the site moves to its own address.
+- `public/icons/` has the plain icons, two "maskable" ones for Android's round and squircle
+  shapes, and `apple-touch-icon.png` for iPhone home screens.
+- The credit under the title and in the collection says KoiFlame Studios. There is no
+  feedback link yet; add one next to the credit in `src/App.tsx` once there is an address
+  for it.
+
 ## Sound
 
+The app makes its own small sounds in the browser (`src/sound.ts`): a pop on the box, a tick
+on buttons, and a short tune when a chud's name comes up, with a longer one for a rare chud
+and a fanfare for the full set. Android phones also buzz. The sound button turns all of it
+off along with the clips.
+
+
 Clip volumes were evened out so the loudest moment of each clip is about the same level.
-Mint Spiral-Eye and Teal Smug Mustache have no sound in their clips, and Blue Glasses only
-has a tiny click, so those three need new audio. Beige Mildly Inconvenienced and Patch Notes
-were much quieter than the rest and have been raised to the same level.
+Beige Mildly Inconvenienced and Patch Notes were much quieter than the rest and have been
+raised to the same level.
+
+Mint Spiral-Eye, Teal Smug Mustache and Blue Glasses came without sound. Their sound was
+made in code and timed to what each one does on screen (a laugh for every bob, a dizzy
+"woo" that follows the sway, a smug hum and a slide whistle when he tips over). The
+picture in those three clips is untouched. If they don't sit well next to the other 18,
+remake those clips the way the rest were made and drop the new files in place.

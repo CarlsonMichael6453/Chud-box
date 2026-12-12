@@ -1,11 +1,26 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { CSSProperties, MouseEvent as ReactMouseEvent } from 'react'
 import { flushSync } from 'react-dom'
-import { applyPull, assetUrl, isPremium, ownedCount, parseManifest, premiumOdds, publicUrl, rollChud } from './logic'
+import {
+  REPEAT_LIMIT,
+  applyPull,
+  assetUrl,
+  isPremium,
+  nextStreak,
+  ownedCount,
+  parseManifest,
+  premiumOdds,
+  publicUrl,
+  rollChud,
+} from './logic'
+import { buzz, playSound } from './sound'
+import type { SoundName } from './sound'
 import { SAVE_KEY, loadSave, writeSave } from './storage'
 import type { Chud, Counts } from './types'
 
 const BOX = {
-  idle: publicUrl('chud/box/box_closed_idle.jpg'),
+  // See-through, so the box can wobble and glow without a square around it.
+  idle: publicUrl('chud/box/box_closed_idle.webp'),
   shake: publicUrl('chud/box/box_shaking.jpg'),
   burst: publicUrl('chud/box/box_open_burst.jpg'),
   empty: publicUrl('chud/box/box_empty_open.jpg'),
@@ -15,12 +30,34 @@ const BOX = {
 /** A tap often lands twice. For this long after a clip starts, a tap on it doesn't skip it. */
 const SKIP_GUARD_MS = 700
 
+/** The paper bits that fall when the last chud is found. Fixed, so they look the same every time. */
+const CONFETTI_COLORS = ['#ff4f86', '#2f6bff', '#f0b429', '#1f9d57']
+const CONFETTI: CSSProperties[] = Array.from({ length: 28 }, (_, index) => ({
+  left: `${(index * 37 + 11) % 100}%`,
+  background: CONFETTI_COLORS[index % CONFETTI_COLORS.length],
+  width: index % 3 === 0 ? 8 : 12,
+  height: index % 3 === 0 ? 14 : 8,
+  animationDelay: `${((index * 53) % 17) / 10}s`,
+  animationDuration: `${2.4 + ((index * 29) % 14) / 10}s`,
+}))
+
 type Phase =
   | { kind: 'boot' }
   | { kind: 'error' }
   | { kind: 'home' }
   | { kind: 'opening'; fallback: boolean }
-  | { kind: 'reveal'; chud: Chud; count: number; isNew: boolean; settled: boolean; replayed: boolean }
+  | {
+      kind: 'reveal'
+      chud: Chud
+      count: number
+      isNew: boolean
+      /** The repeat limit was reached, so the box had to hand over a new chud. */
+      owed: boolean
+      /** This pull found the last missing chud. */
+      completes: boolean
+      settled: boolean
+      replayed: boolean
+    }
   | { kind: 'collection' }
   | { kind: 'watch'; chud: Chud; settled: boolean }
 
@@ -39,11 +76,13 @@ export default function App() {
   const [shakeFrame, setShakeFrame] = useState<'shake' | 'burst'>('shake')
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [toast, setToast] = useState<string | null>(null)
+  const [party, setParty] = useState(false)
   const videoRef = useRef<HTMLVideoElement>(null)
   const phaseRef = useRef(phase)
   const chudsRef = useRef(chuds)
   const countsRef = useRef(counts)
   const mutedRef = useRef(muted)
+  const streakRef = useRef(0)
   const playToken = useRef(0)
   const openingSettled = useRef(false)
   const wantedSrc = useRef('')
@@ -63,6 +102,7 @@ export default function App() {
     setMuted(saved.muted)
     countsRef.current = saved.counts
     mutedRef.current = saved.muted
+    streakRef.current = saved.streak
   }, [])
 
   // The box open in two tabs: take the other tab's pulls (or its reset) instead of
@@ -72,6 +112,7 @@ export default function App() {
       if (event.key !== null && event.key !== SAVE_KEY) return
       const saved = loadSave()
       countsRef.current = saved.counts
+      streakRef.current = saved.streak
       setCounts(saved.counts)
     }
     window.addEventListener('storage', onStorage)
@@ -161,24 +202,67 @@ export default function App() {
     }
   }, [phase])
 
-  function persist(nextCounts: Counts, nextMuted: boolean) {
+  // The finish card closes on Escape, like any pop-up.
+  useEffect(() => {
+    if (!party) return
+    function onKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') setParty(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [party])
+
+  function persist(nextCounts: Counts, nextMuted: boolean, nextRepeats: number = streakRef.current) {
     countsRef.current = nextCounts
     mutedRef.current = nextMuted
+    streakRef.current = nextRepeats
     setCounts(nextCounts)
     setMuted(nextMuted)
-    writeSave({ counts: nextCounts, muted: nextMuted })
+    writeSave({ counts: nextCounts, muted: nextMuted, streak: nextRepeats })
+  }
+
+  /** The app's own small sounds, and a buzz on phones that can. The sound button rules both. */
+  function feedback(sound: SoundName, pattern?: number | number[]) {
+    if (mutedRef.current) return
+    playSound(sound)
+    if (pattern !== undefined) buzz(pattern)
+  }
+
+  /** A tick for every button that has no sound of its own. */
+  function onAnyTap(event: ReactMouseEvent<HTMLDivElement>) {
+    const target = event.target
+    if (!(target instanceof Element)) return
+    const button = target.closest('button')
+    if (!button || button.disabled || button.dataset.ownSound !== undefined) return
+    feedback('tick')
   }
 
   function toggleSound() {
     persist(countsRef.current, !mutedRef.current)
     const video = videoRef.current
     if (video) video.muted = mutedRef.current
+    // Heard only when the sound has just come back on.
+    feedback('tick')
   }
 
   function settle() {
     const current = phaseRef.current
-    if ((current.kind === 'reveal' || current.kind === 'watch') && !current.settled) {
-      setPhase({ ...current, settled: true })
+    if ((current.kind !== 'reveal' && current.kind !== 'watch') || current.settled) return
+    const next = { ...current, settled: true }
+    // Set here as well as on the next draw, so a second call right behind this one stops above.
+    phaseRef.current = next
+    setPhase(next)
+    // The name is up: say so, once per pull. The clip has finished, so the two don't talk over each other.
+    if (current.kind !== 'reveal' || current.replayed) return
+    if (current.completes) {
+      setParty(true)
+      feedback('complete', [30, 60, 30, 60, 120])
+    } else if (!current.isNew) {
+      feedback('repeat')
+    } else if (isPremium(current.chud)) {
+      feedback('rare', [20, 50, 40])
+    } else {
+      feedback('fresh', 20)
     }
   }
 
@@ -234,15 +318,19 @@ export default function App() {
     if (openingSettled.current) return
     openingSettled.current = true
     const pool = chudsRef.current
-    const chud = rollChud(pool)
+    const owed = streakRef.current >= REPEAT_LIMIT
+    const chud = rollChud(pool, Math.random, countsRef.current, streakRef.current)
     const result = applyPull(countsRef.current, chud.id)
-    persist(result.counts, mutedRef.current)
+    const completes = result.isNew && ownedCount(pool, result.counts) === pool.length
+    persist(result.counts, mutedRef.current, nextStreak(streakRef.current, result.isNew))
     flushSync(() => {
       setPhase({
         kind: 'reveal',
         chud,
         count: result.count,
         isNew: result.isNew,
+        owed: owed && result.isNew,
+        completes,
         settled: false,
         replayed: false,
       })
@@ -274,6 +362,8 @@ export default function App() {
 
   function openBox() {
     openingSettled.current = false
+    setParty(false)
+    feedback('tap', 12)
     flushSync(() => {
       setPhase({ kind: 'opening', fallback: false })
     })
@@ -343,7 +433,7 @@ export default function App() {
   function resetCollection() {
     const ok = window.confirm('Clear every chud from this browser? The box stays. The collection goes.')
     if (!ok) return
-    persist({}, mutedRef.current)
+    persist({}, mutedRef.current, 0)
   }
 
   const found = ownedCount(chuds, counts)
@@ -357,14 +447,17 @@ export default function App() {
   const running = clipRunning(phase)
   const named = phase.kind === 'reveal' && (phase.settled || phase.replayed)
   const inCollection = phase.kind === 'collection'
+  const complete = chuds.length > 0 && found === chuds.length
 
   let kicker = ''
   if (phase.kind === 'opening') kicker = "hands off, it's happening"
   if (phase.kind === 'reveal') {
     kicker = named
       ? premiumShow
-        ? 'premium pull!'
-        : 'say hello'
+        ? 'rare pull!'
+        : phase.owed
+          ? 'the box owed you one'
+          : 'say hello'
       : premiumShow
         ? 'ooh, something shiny'
         : 'fresh out of the box'
@@ -372,12 +465,22 @@ export default function App() {
   if (phase.kind === 'watch') kicker = 'from the pile'
 
   return (
-    <div className="phone">
+    <div className="phone" onClickCapture={onAnyTap}>
       <header className="topbar">
-        <button className="icon-button" type="button" onClick={toggleSound} aria-pressed={!muted} aria-label={muted ? 'Sound off' : 'Sound on'}>
+        <button
+          className="icon-button"
+          type="button"
+          onClick={toggleSound}
+          aria-pressed={!muted}
+          aria-label={muted ? 'Sound off' : 'Sound on'}
+          data-own-sound=""
+        >
           {muted ? <SpeakerOff /> : <SpeakerOn />}
         </button>
-        <p className="brand">Chud Box</p>
+        <p className="brand">
+          Chud Box
+          <small>by KoiFlame Studios</small>
+        </p>
         <button
           className="icon-button"
           type="button"
@@ -389,7 +492,7 @@ export default function App() {
           disabled={phase.kind === 'boot' || phase.kind === 'error'}
         >
           {inCollection ? <CloseIcon /> : <AlbumIcon />}
-          {!inCollection && <span className="count-pip">{found}</span>}
+          {!inCollection && <span className={`count-pip${complete ? ' gold' : ''}`}>{found}</span>}
         </button>
       </header>
 
@@ -421,13 +524,17 @@ export default function App() {
               <span> Box</span>
             </h1>
             <p className="lede">Tap the box. Something square and confused falls out.</p>
-            <button className="box-hit" type="button" onClick={openBox} aria-label="Open the chud box">
-              <img className="box-idle" src={BOX.idle} alt="" />
+            <button className="box-hit" type="button" onClick={openBox} aria-label="Open the chud box" data-own-sound="">
+              <img className={`box-idle${complete ? ' gold' : ''}`} src={BOX.idle} alt="" />
               <span className="tap-pill">tap me</span>
             </button>
             <p className="status">
               {found} / {chuds.length} found
-              {premiumCount > 0 && <span>Premium chuds turn up about {premiumOdds()} boxes.</span>}
+              {complete ? (
+                <span>You found every chud. The box salutes you.</span>
+              ) : (
+                premiumCount > 0 && <span>Rare chuds turn up about {premiumOdds()} boxes.</span>
+              )}
             </p>
           </section>
         )}
@@ -443,7 +550,7 @@ export default function App() {
               {phase.kind === 'watch' && (
                 <h1 className="chud-name">
                   {phase.chud.name}
-                  {isPremium(phase.chud) && <em className="premium-badge">premium</em>}
+                  {isPremium(phase.chud) && <em className="premium-badge">rare</em>}
                 </h1>
               )}
             </div>
@@ -465,7 +572,7 @@ export default function App() {
             onError={onVideoError}
           />
           {showVideo && running && (
-            <button className="skip-hit" type="button" onClick={onSkipTap} aria-label="Skip">
+            <button className="skip-hit" type="button" onClick={onSkipTap} aria-label="Skip" data-own-sound="">
               <span className="skip-pill">tap to skip</span>
             </button>
           )}
@@ -479,7 +586,7 @@ export default function App() {
             <button className="ghost share" type="button" onClick={() => share(phase.chud)}>
               Share
             </button>
-            <button className="secondary wide" type="button" onClick={openBox}>
+            <button className="secondary wide" type="button" onClick={openBox} data-own-sound="">
               Open another
             </button>
           </div>
@@ -514,6 +621,42 @@ export default function App() {
         )}
       </main>
 
+      {party && (
+        <div className="party" role="dialog" aria-modal="true" aria-labelledby="party-title">
+          <div className="confetti" aria-hidden="true">
+            {CONFETTI.map((piece, index) => (
+              <i key={index} style={piece} />
+            ))}
+          </div>
+          <div className="party-card">
+            <p className="kicker">the box has no secrets left</p>
+            <h1 id="party-title">
+              All {chuds.length}
+              <span> found!</span>
+            </h1>
+            <img src={BOX.burst} alt="" />
+            <p>Every chud is yours. The box is very proud, in a cardboard way.</p>
+            <div className="actions stack">
+              <button
+                className="primary"
+                type="button"
+                autoFocus
+                onClick={() => {
+                  setParty(false)
+                  videoRef.current?.pause()
+                  setPhase({ kind: 'collection' })
+                }}
+              >
+                See the collection
+              </button>
+              <button className="secondary" type="button" onClick={() => setParty(false)}>
+                Keep opening
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {toast && (
         <p className="toast" role="status">
           {toast}
@@ -528,7 +671,7 @@ function RevealCopy({ chud, count, isNew }: { chud: Chud; count: number; isNew: 
     <div className="reveal-copy">
       <h1 className="chud-name">
         {chud.name}
-        {isPremium(chud) && <em className="premium-badge">premium</em>}
+        {isPremium(chud) && <em className="premium-badge">rare</em>}
       </h1>
       {isNew ? <p className="tag new">NEW!</p> : <p className="tag dupe">×{count}</p>}
     </div>
@@ -549,19 +692,31 @@ function Collection({
   onReset: () => void
 }) {
   const found = ownedCount(chuds, counts)
+  const complete = chuds.length > 0 && found === chuds.length
   return (
     <section className="collection">
       <div className="collection-head">
         <div>
-          <p className="kicker">the pile</p>
+          <p className="kicker">{complete ? 'the whole pile' : 'the pile'}</p>
           <h1>Collection</h1>
         </div>
-        <p className="found">
+        <p className={`found${complete ? ' gold' : ''}`}>
           {found}
           <span>/{chuds.length}</span>
         </p>
       </div>
       {found === 0 && <p className="lede">Nothing yet. The locked slots are just squares with secrets.</p>}
+      {complete ? (
+        <p className="lede">
+          <strong className="tag complete">complete!</strong> Every chud found. Tap one to watch it again.
+        </p>
+      ) : (
+        found > 0 && (
+          <p className="lede">
+            The box plays fair: after {REPEAT_LIMIT} repeats in a row, the next one is new.
+          </p>
+        )
+      )}
       <ul className="grid">
         {chuds.map((chud) => {
           const count = counts[chud.id] ?? 0
@@ -578,7 +733,7 @@ function Collection({
                 <span className="thumb">
                   {owned ? <img src={assetUrl(chud.thumbnail)} alt="" loading="lazy" /> : <span className="mystery">?</span>}
                   {owned && count > 1 && <span className="dup-pip">×{count}</span>}
-                  {owned && isPremium(chud) && <span className="mini-premium">premium</span>}
+                  {owned && isPremium(chud) && <span className="mini-premium">rare</span>}
                 </span>
                 <span className="slot-name">{owned ? chud.name : '???'}</span>
               </button>
@@ -594,6 +749,7 @@ function Collection({
           Reset collection
         </button>
       </div>
+      <p className="credit">Chud Box is a KoiFlame Studios game.</p>
     </section>
   )
 }
