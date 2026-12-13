@@ -1,4 +1,4 @@
-const CACHE = "chud-box-shell-v7";
+const CACHE = "chud-box-shell-v8";
 const BASE = "/Chud-box/";
 const SHELL = [
   BASE,

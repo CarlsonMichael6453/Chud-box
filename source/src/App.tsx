@@ -107,6 +107,7 @@ export default function App() {
   const [phase, setPhase] = useState<Phase>({ kind: 'boot' })
   const [chuds, setChuds] = useState<Chud[]>([])
   const [counts, setCounts] = useState<Counts>({})
+  const [quickOpen, setQuickOpen] = useState(false)
   const [muted, setMuted] = useState(false)
   const [streak, setStreak] = useState(0)
   const [shakeFrame, setShakeFrame] = useState<'shake' | 'burst'>('shake')
@@ -128,6 +129,7 @@ export default function App() {
   const chudsRef = useRef(chuds)
   const countsRef = useRef(counts)
   const mutedRef = useRef(muted)
+  const quickOpenRef = useRef(false)
   const streakRef = useRef(0)
   const playToken = useRef(0)
   const openingSettled = useRef(false)
@@ -153,6 +155,8 @@ export default function App() {
     const saved = loadSave()
     setCounts(saved.counts)
     setMuted(saved.muted)
+    quickOpenRef.current = Boolean(saved.quickOpen)
+    setQuickOpen(quickOpenRef.current)
     setStreak(saved.streak)
     countsRef.current = saved.counts
     mutedRef.current = saved.muted
@@ -170,6 +174,8 @@ export default function App() {
       mutedRef.current = saved.muted
       setCounts(saved.counts)
       setMuted(saved.muted)
+      quickOpenRef.current = Boolean(saved.quickOpen)
+      setQuickOpen(quickOpenRef.current)
       setStreak(saved.streak)
       // The other tab's mute has to win too, or the next pull here writes the old one back.
       if (openerRef.current) openerRef.current.muted = saved.muted
@@ -300,7 +306,7 @@ export default function App() {
     setCounts(nextCounts)
     setMuted(nextMuted)
     setStreak(nextRepeats)
-    writeSave({ counts: nextCounts, muted: nextMuted, streak: nextRepeats })
+    writeSave({ counts: nextCounts, muted: nextMuted, quickOpen: quickOpenRef.current, streak: nextRepeats })
   }
 
   /** The app's own small sounds, and a buzz on phones that can. The sound button rules both. */
@@ -546,13 +552,19 @@ export default function App() {
 
   function openBox() {
     const pool = chudsRef.current
-    if (pool.length === 0) return
+    const current = phaseRef.current
+    if (pool.length === 0 || !(current.kind === 'home' || (current.kind === 'reveal' && current.settled))) return
     openingSettled.current = false
     setParty(false)
     const owed = streakRef.current >= REPEAT_LIMIT
     const chud = rollChud(pool, Math.random, countsRef.current, streakRef.current)
     pendingPull.current = { chud, owed, counts: countsRef.current }
     feedback('tap', 12)
+    // Only skip the box animation. Use the same pull, credit and character playback.
+    if (quickOpenRef.current && ownedCount(pool, countsRef.current) > 0) {
+      finishOpening()
+      return
+    }
     if (isPremium(chud)) feedback('shine')
     setPopping(true)
     window.clearTimeout(popTimer.current)
@@ -721,6 +733,21 @@ export default function App() {
           ? 'The box owes you one soon.'
           : 'The box is paying attention.'
 
+  const quickOpenControl = (
+    <label className="quick-open" title="Skip the box animation and go straight to the character">
+      <input
+        type="checkbox"
+        checked={quickOpen}
+        onChange={(event) => {
+          quickOpenRef.current = event.target.checked
+          setQuickOpen(event.target.checked)
+          persist(countsRef.current, mutedRef.current)
+        }}
+      />
+      Quick Open
+    </label>
+  )
+
   let kicker = ''
   if (phase.kind === 'opening') kicker = "hands off, it's happening"
   if (phase.kind === 'reveal') {
@@ -807,6 +834,7 @@ export default function App() {
                 premiumCount > 0 && <span>Rare chuds turn up about {premiumOdds()} boxes.</span>
               )}
             </p>
+            {found > 0 && quickOpenControl}
           </section>
         )}
 
@@ -885,7 +913,8 @@ export default function App() {
             <button className="secondary wide" type="button" onClick={openBox} data-own-sound="">
               Open another
             </button>
-            <button className="clip-share wide" type="button" onClick={() => shareClip(phase.chud)}>
+            {quickOpenControl}
+            <button className="clip-share" type="button" onClick={() => shareClip(phase.chud)}>
               Share the clip
             </button>
           </div>

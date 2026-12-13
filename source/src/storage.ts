@@ -18,6 +18,7 @@ export function loadSave(): SaveData {
     return {
       counts,
       muted: Boolean(data.muted),
+      quickOpen: data.quickOpen === true,
       // Saves from before the repeat limit have no streak. They start at zero.
       streak: Number.isFinite(streak) && streak > 0 ? Math.floor(streak) : 0,
     }
