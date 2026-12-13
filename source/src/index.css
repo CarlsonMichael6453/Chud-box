@@ -311,6 +311,20 @@ h1 span { color: var(--pink); }
 
 .actions .wide { grid-column: 1 / -1; }
 
+.quick-open {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  color: #6d5638;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.quick-open input { width: 18px; height: 18px; margin: 0; accent-color: #713c19; }
+
 .clip-share {
   min-height: 44px;
   border: 0;
